@@ -11,9 +11,17 @@ import json
 from pathlib import Path
 
 import joblib
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+
+from shap_utils import (
+    build_shap_explainer,
+    create_shap_waterfall_figure,
+    explain_samples,
+    is_tree_model,
+)
 
 # ---------------------------------------------------------------
 # PAGE SETTINGS (must be the very first streamlit command)
@@ -32,6 +40,22 @@ def load_artifacts():
     return pipe, meta
 
 
+@st.cache_resource
+def load_shap_explainer(_pipe):
+    """Cache the SHAP explainer once so live single-customer explanations render fast."""
+    mdl = _pipe.named_steps["model"]
+    background = None
+    if not is_tree_model(mdl):
+        bg_path = Path("models/shap_background.joblib")
+        if bg_path.exists():
+            background = joblib.load(bg_path)
+        elif Path("data/churn.csv").exists():
+            raw = pd.read_csv("data/churn.csv")
+            raw["TotalCharges"] = pd.to_numeric(raw["TotalCharges"], errors="coerce")
+            background = raw[FEATURES].sample(min(100, len(raw)), random_state=42)
+    return build_shap_explainer(_pipe, background_X=background, random_state=42)
+
+
 if not Path("models/churn_pipeline.joblib").exists():
     st.error("Model file not found. Please run `python train.py` in the terminal first.")
     st.stop()
@@ -43,6 +67,7 @@ FEATURES = meta["feature_columns"]
 NUMERIC_COLS = list(meta.get("numeric_ranges", {}).keys()) or [
     "SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"
 ]
+shap_explainer = load_shap_explainer(pipe)
 
 
 # ---------------------------------------------------------------
@@ -224,6 +249,17 @@ with tab1:
         else:
             st.success("Below the selected risk threshold. This does not guarantee the customer will stay.")
 
+        st.divider()
+        st.subheader("🔍 Why this prediction? (SHAP Explanation)")
+        st.caption(
+            "Features in red push churn risk higher; features in blue push it lower "
+            "(relative to the model baseline, in log-odds). Binary indicators show 1 = applies, 0 = does not apply."
+        )
+        customer_shap = explain_samples(pipe, shap_explainer, row)
+        shap_fig = create_shap_waterfall_figure(customer_shap[0], max_display=12)
+        st.pyplot(shap_fig, clear_figure=True)
+        plt.close(shap_fig)
+
 # ===============================================================
 # TAB 2: BATCH PREDICTION
 # ===============================================================
@@ -295,3 +331,13 @@ with tab3:
                           (g3, "models/feature_importance.png", "Feature Importance")]:
         if Path(img).exists():
             col.image(img, caption=cap)
+
+    if Path("models/shap_summary.png").exists():
+        st.divider()
+        st.subheader("Global Feature Drivers (SHAP Summary)")
+        st.caption(
+            "Each dot is a test-set customer. Features are ordered by overall impact; "
+            "red indicates higher feature values (or active category = 1), and dots to the right increase churn risk."
+        )
+        c_shap, _ = st.columns([3, 2])
+        c_shap.image("models/shap_summary.png", caption="SHAP Beeswarm Summary Plot (Test Set)")

@@ -31,22 +31,23 @@ An end-to-end machine learning project that predicts how likely a telecom custom
 
 ## ✨ Features
 
-- 🔮 **Single prediction:** enter one customer's details and get a churn probability.
+- 🔮 **Single prediction:** enter one customer's details and get a churn probability plus a per-customer SHAP waterfall explanation.
 - 📂 **Batch prediction:** upload a CSV and download churn probabilities for every customer.
 - 🚦 **Risk levels:** Low, Medium and High, based on the predicted probability.
 - 💡 **Retention suggestions:** simple rule-based ideas for customers flagged as at risk.
-- 📊 **Performance tab:** metrics, model comparison, confusion matrix, ROC curve and feature importance.
+- 📊 **Performance & explainability tab:** metrics, model comparison, confusion matrix, ROC curve, feature importance, and global SHAP beeswarm summary.
 
 ## 🛠️ Tech Stack
 
-Python, Pandas, NumPy, Scikit-learn, Matplotlib, Joblib, Streamlit, Git and GitHub.
+Python, Pandas, NumPy, Scikit-learn, SHAP, Matplotlib, Joblib, Streamlit, Git and GitHub.
 
 ## 📂 Project Structure
 
 ```
 Customer-Churn-Predictor/
 ├── app.py                 # Streamlit web app
-├── train.py               # full training pipeline
+├── train.py               # full training pipeline + SHAP evaluation
+├── shap_utils.py          # shared SHAP explainer and plotting helpers
 ├── requirements.txt
 ├── README.md
 ├── data/
@@ -57,7 +58,9 @@ Customer-Churn-Predictor/
     ├── model_comparison.csv
     ├── confusion_matrix.png
     ├── roc_curve.png
-    └── feature_importance.png
+    ├── feature_importance.png
+    ├── shap_summary.png
+    └── shap_waterfall_example.png
 ```
 
 ## 🧠 Machine Learning Workflow
@@ -95,6 +98,13 @@ In plain words: the model catches about 73 out of every 100 customers who really
 
 **Why not accuracy?** Only about 26.5% of customers churn, so a model that says "Stay" for everyone would get about 73.5% accuracy and catch zero churners. That is why this project focuses on recall, precision, F1 and ROC-AUC.
 
+## 🔍 Model Explainability (SHAP)
+
+SHAP (SHapley Additive exPlanations) was added on top of the trained model so retention teams can understand **why** a customer is flagged, not just **that** they are:
+
+- **Global summary plot (`models/shap_summary.png`):** A beeswarm plot over the held-out test set showing which features drive churn predictions overall (for example, month-to-month contracts, short tenure, fiber optic internet, or missing online security/tech support) and in which direction they push risk.
+- **Per-customer waterfall plot (live in the Streamlit app):** Immediately below each single-customer prediction, a SHAP waterfall chart breaks down how each attribute of that specific customer pushed their churn risk up (red) or down (blue) relative to the baseline—helping retention teams tailor the right offer (such as a contract upgrade or tech-support trial) instead of relying on a black-box score.
+
 ## ⚠️ Limitations
 
 - The model is trained on one public dataset, so it may not match the behaviour of a real company's customers.
@@ -131,7 +141,6 @@ The trained model is already included in `models/`, so step 4 is optional. Runni
 ## 🔮 Future Improvements
 
 - Add XGBoost and LightGBM to the model comparison.
-- Add SHAP for explaining individual predictions.
 - Add feature engineering (for example, number of add-on services per customer).
 - Calibrate the predicted probabilities.
 - Choose the threshold using real retention costs.

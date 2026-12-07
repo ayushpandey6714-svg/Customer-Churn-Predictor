@@ -52,6 +52,14 @@ from sklearn.metrics import (
     RocCurveDisplay, precision_recall_curve,
 )
 
+from shap_utils import (
+    build_shap_explainer,
+    create_shap_waterfall_figure,
+    explain_samples,
+    is_tree_model,
+    save_shap_summary_plot,
+)
+
 warnings.filterwarnings("ignore")
 RANDOM_STATE = 42                # same number = same result every time (reproducible)
 
@@ -296,6 +304,29 @@ if importances is not None:
     plt.close()
 
 # ---------------------------------------------------------------
+# SHAP EXPLAINABILITY (TEST SET)
+# ---------------------------------------------------------------
+print("\n" + "=" * 60)
+print("SHAP Explainability: computing test-set explanations")
+print("=" * 60)
+
+shap_explainer = build_shap_explainer(final_pipe, background_X=X_train, random_state=RANDOM_STATE)
+test_shap = explain_samples(final_pipe, shap_explainer, X_test)
+save_shap_summary_plot(test_shap, output_path="models/shap_summary.png", max_display=15)
+
+# Save one example per-customer waterfall explanation (highest-risk test customer)
+example_idx = int(np.argmax(test_proba))
+waterfall_fig = create_shap_waterfall_figure(test_shap[example_idx], max_display=12)
+waterfall_fig.savefig("models/shap_waterfall_example.png", dpi=120, bbox_inches="tight")
+plt.close(waterfall_fig)
+
+if not is_tree_model(mdl):
+    bg_sample = X_train.sample(min(100, len(X_train)), random_state=RANDOM_STATE)
+    joblib.dump(bg_sample, "models/shap_background.joblib")
+
+print("Saved SHAP plots: models/shap_summary.png, models/shap_waterfall_example.png")
+
+# ---------------------------------------------------------------
 # STEP 8: SAVE THE MODEL
 # ---------------------------------------------------------------
 # Save the whole pipeline (preprocessing + model) in one file. This way the exact same
@@ -316,5 +347,5 @@ meta = {
 with open("models/meta.json", "w") as f:
     json.dump(meta, f, indent=2)
 
-print("\nSaved: models/churn_pipeline.joblib, models/meta.json, graphs, model_comparison.csv")
+print("\nSaved: models/churn_pipeline.joblib, models/meta.json, graphs (including SHAP), model_comparison.csv")
 print("Now run the app:  streamlit run app.py")
